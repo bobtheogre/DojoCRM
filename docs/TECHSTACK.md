@@ -1,0 +1,6 @@
+- Backend: .net
+- API: swagger and openAPI 3.0
+- Frontend: Astro
+- Database: Supabase
+- Storage: Supabase
+- Authentication: Supabase

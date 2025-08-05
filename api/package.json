@@ -1,0 +1,30 @@
+{
+  "name": "dojocrm-api",
+  "version": "1.0.0",
+  "description": "Serverless API for DojoCRM with Neon Auth",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "tsc",
+    "deploy": "vercel --prod",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "drizzle-orm": "^0.30.0",
+    "cloudinary": "^1.40.0",
+    "joi": "^17.11.0",
+    "nanoid": "^5.0.0",
+    "multiparty": "^4.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/multiparty": "^0.0.36",
+    "@vercel/node": "^3.0.0",
+    "typescript": "^5.0.0",
+    "vercel": "^32.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

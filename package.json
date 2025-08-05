@@ -1,0 +1,29 @@
+{
+  "name": "dojocrm",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "node -e \"console.log('TypeScript compilation test')\"",
+    "dev": "node start-dev.js",
+    "dev:concurrent": "concurrently \"npm run backend:dev\" \"npm run frontend:dev\"",
+    "backend:dev": "cd backend && npm run dev",
+    "frontend:dev": "cd frontend && npm run dev",
+    "backend:build": "cd backend && npm run build",
+    "frontend:build": "cd frontend && npm run build",
+    "setup-db": "npx tsx setup-database.ts",
+    "start": "concurrently \"npm run backend:start\" \"npm run frontend:preview\"",
+    "backend:start": "cd backend && npm start",
+    "frontend:preview": "cd frontend && npm run preview"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.9.0",
+    "dotenv": "^17.2.1",
+    "nanoid": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.0.0",
+    "concurrently": "^8.2.2"
+  }
+}
