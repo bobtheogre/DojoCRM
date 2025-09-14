@@ -10,9 +10,9 @@ import DiagnosticsPage from './components/DiagnosticsPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import { KnowledgeBase } from './components/KnowledgeBase'
 import { KnowledgeBaseAdmin } from './components/KnowledgeBaseAdmin'
-import './utils/supabaseTest' // Import test utility to run connection test
-import './test-auth' // Import auth test
-import './test-supabase-auth' // Import detailed Supabase auth test
+// import './utils/supabaseTest' // Import test utility to run connection test
+// import './test-auth' // Import auth test
+// import './test-supabase-auth' // Import detailed Supabase auth test
 import './App.css'
 
 export default function App() {

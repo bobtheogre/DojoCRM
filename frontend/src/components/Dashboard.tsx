@@ -223,6 +223,26 @@ const Dashboard: React.FC = () => {
     // TODO: Re-enable when StudentProfile is updated for new data structure
   }
 
+  const handleDeleteStudent = async (studentId: string) => {
+    if (window.confirm('Are you sure you want to delete this student? This action cannot be undone.')) {
+      try {
+        const success = await StudentsService.delete(studentId);
+        if (success) {
+          console.log(`Student ${studentId} deleted successfully.`);
+          // Refresh the student list by filtering out the deleted student
+          setFilteredStudents(prevStudents => prevStudents.filter(s => s.id !== studentId));
+        } else {
+          console.error(`Failed to delete student ${studentId}.`);
+          // Optionally, show an error message to the user
+          alert('Failed to delete student. Please try again.');
+        }
+      } catch (error) {
+        console.error('An error occurred while deleting the student:', error);
+        alert('An error occurred. Please try again.');
+      }
+    }
+  };
+
   const StatCard: React.FC<{ title: string; value: string | number; icon: string; color: string; onClick?: () => void }> = 
     ({ title, value, icon, color, onClick }) => (
       <div 
@@ -599,7 +619,7 @@ const Dashboard: React.FC = () => {
                           </div>
                           
                           <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
+                            <div className="flex justify-between items-center">
                               <span className="text-white/60">Status:</span>
                               <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                                 student.status === 'active' ? 'bg-green-500/20 text-green-300' :
@@ -619,6 +639,17 @@ const Dashboard: React.FC = () => {
                               <span className="text-white">{new Date(student.enrollment_date).toLocaleDateString()}</span>
                             </div>
                           </div>
+                           <div className="mt-4 flex justify-end">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteStudent(student.id);
+                                }}
+                                className="text-red-400 hover:text-red-300 text-xs font-semibold"
+                              >
+                                Delete
+                              </button>
+                            </div>
                         </div>
                       )
                     })}

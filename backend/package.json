@@ -14,7 +14,8 @@
     "db:studio": "drizzle-kit studio",
     "db:setup": "tsx src/scripts/setup-database.ts",
     "setup:neon": "tsx src/scripts/setup-neon.ts",
-    "test:auth": "tsx src/scripts/test-auth.ts"
+    "test:auth": "tsx src/scripts/test-auth.ts",
+    "test:students": "tsx src/scripts/test-students-api.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.3",

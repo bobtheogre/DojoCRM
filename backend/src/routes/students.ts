@@ -310,4 +310,58 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// Delete a student
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // First, find the student to get the associated userId
+    const student = await db.select().from(students).where(eq(students.id, id)).limit(1);
+    if (student.length === 0) {
+      return res.status(404).json({
+        error: 'Not found',
+        message: 'Student not found'
+      });
+    }
+    const userId = student[0].userId;
+
+    // If there is no associated user, we can just delete the student record
+    if (!userId) {
+      await db.delete(students).where(eq(students.id, id));
+      return res.status(200).json({
+        success: true,
+        message: 'Student deleted successfully'
+      });
+    }
+
+    // Optional: Check for dependencies that would block deletion.
+    // For now, we rely on the cascade and set null behavior.
+    // A more robust implementation might check for instructor roles, etc.
+
+    // Delete the user. The `onDelete: 'cascade'` on the students table
+    // will automatically delete the student record.
+    await db.delete(users).where(eq(users.id, userId));
+
+    res.status(200).json({
+      success: true,
+      message: 'Student and associated user deleted successfully'
+    });
+
+  } catch (error) {
+    console.error('Error deleting student:', error);
+    // Check for foreign key constraint errors
+    if (error.code === '23503') { // PostgreSQL foreign key violation error code
+      return res.status(409).json({
+        error: 'Conflict',
+        message: 'Cannot delete student because they are referenced in other parts of the system (e.g., campaigns, classes). Please reassign or remove those references first.'
+      });
+    }
+    res.status(500).json({
+      error: 'Internal server error',
+      message: 'Failed to delete student'
+    });
+  }
+});
+
+
 export default router;
