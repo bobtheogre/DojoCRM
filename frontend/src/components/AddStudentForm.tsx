@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import ParentGuardianForm from './ParentGuardianForm';
+import type { Guardian } from './ParentGuardianForm';
+import PhotoCapture from './PhotoCapture';
 
 interface CreateStudentData {
   email: string;
@@ -12,6 +15,9 @@ interface CreateStudentData {
   medicalConditions?: string;
   beltRank?: string;
   status?: string;
+  guardians?: Guardian[];
+  photoUrl?: string;
+  photoThumbnailUrl?: string;
 }
 
 interface AddStudentFormProps {
@@ -36,6 +42,8 @@ const BELT_RANKS = [
 
 export default function AddStudentForm({ onSubmit, onCancel, organizationId }: AddStudentFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [guardians, setGuardians] = useState<Guardian[]>([]);
+  const [studentPhoto, setStudentPhoto] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     // User information
     email: '',
@@ -53,6 +61,20 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  
+  // Calculate if student is a minor
+  const isMinor = () => {
+    if (!formData.dateOfBirth) return false;
+    const birthDate = new Date(formData.dateOfBirth);
+    const today = new Date();
+    const age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      return age - 1 < 18;
+    }
+    return age < 18;
+  };
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -87,6 +109,19 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
       }
     }
 
+    // Validate guardians for minors
+    if (isMinor() && guardians.length === 0) {
+      newErrors.guardians = 'At least one parent/guardian is required for students under 18';
+    }
+
+    // Validate at least one primary guardian if guardians exist
+    if (guardians.length > 0) {
+      const hasPrimary = guardians.some(g => g.isPrimary);
+      if (!hasPrimary) {
+        newErrors.guardians = 'At least one guardian must be designated as primary contact';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -102,7 +137,10 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
     try {
       const studentData = {
         ...formData,
-        organizationId
+        organizationId,
+        guardians: guardians.length > 0 ? guardians : undefined,
+        photoUrl: studentPhoto || undefined,
+        photoThumbnailUrl: studentPhoto || undefined
       };
       await onSubmit(studentData);
     } catch (error) {
@@ -145,6 +183,18 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Student Photo Section */}
+            <div className="flex justify-center">
+              <PhotoCapture
+                currentPhotoUrl={studentPhoto || undefined}
+                onPhotoCapture={(photoData) => setStudentPhoto(photoData)}
+                onPhotoRemove={() => setStudentPhoto(null)}
+                label="Student Photo"
+                circular={true}
+                className="max-w-xs"
+              />
+            </div>
+
             {/* Personal Information Section */}
             <div>
               <h3 className="text-lg font-semibold text-gray-800 mb-4">Personal Information</h3>
@@ -159,7 +209,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="firstName"
                     value={formData.firstName}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.firstName ? 'border-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter first name"
@@ -177,7 +227,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="lastName"
                     value={formData.lastName}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.lastName ? 'border-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter last name"
@@ -195,7 +245,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="email"
                     value={formData.email}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.email ? 'border-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter email address"
@@ -213,7 +263,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="schoolName"
                     value={formData.schoolName}
                     onChange={handleInputChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     placeholder="Enter school name"
                   />
                 </div>
@@ -228,7 +278,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="dateOfBirth"
                     value={formData.dateOfBirth}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 [color-scheme:light] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.dateOfBirth ? 'border-red-500' : 'border-gray-300'
                     }`}
                   />
@@ -244,7 +294,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="beltRank"
                     value={formData.beltRank}
                     onChange={handleInputChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   >
                     {BELT_RANKS.map(rank => (
                       <option key={rank} value={rank}>{rank}</option>
@@ -268,7 +318,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="emergencyContactName"
                     value={formData.emergencyContactName}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.emergencyContactName ? 'border-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter emergency contact name"
@@ -286,7 +336,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                     name="emergencyContactPhone"
                     value={formData.emergencyContactPhone}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    className={`w-full px-3 py-2 border rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                       errors.emergencyContactPhone ? 'border-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter emergency contact phone"
@@ -309,7 +359,7 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                   value={formData.medicalConditions}
                   onChange={handleInputChange}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Enter any medical conditions, allergies, or special considerations"
                 />
               </div>
@@ -325,13 +375,33 @@ export default function AddStudentForm({ onSubmit, onCancel, organizationId }: A
                 name="status"
                 value={formData.status}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="suspended">Suspended</option>
               </select>
             </div>
+
+            {/* Parent/Guardian Section - Show for minors or if already has guardians */}
+            {(isMinor() || guardians.length > 0) && (
+              <div>
+                <h3 className="text-lg font-semibold text-gray-800 mb-4">
+                  Parent/Guardian Information
+                  {isMinor() && <span className="text-red-500 ml-1">*</span>}
+                </h3>
+                {errors.guardians && (
+                  <div className="mb-4 bg-red-50 border border-red-200 rounded-md p-3">
+                    <p className="text-sm text-red-600">{errors.guardians}</p>
+                  </div>
+                )}
+                <ParentGuardianForm
+                  guardians={guardians}
+                  onGuardiansChange={setGuardians}
+                  isMinor={isMinor()}
+                />
+              </div>
+            )}
 
             {/* Submit Error */}
             {errors.submit && (

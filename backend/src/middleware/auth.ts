@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { db } from '../db/connection';
+import { supabase, db } from '../db/connection';
 import { users } from '../db/schema';
 import { eq } from 'drizzle-orm';
 
@@ -8,8 +7,8 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
     email: string;
-    organizationId: string;
-    role: string;
+    role?: string;
+    organizationId?: string;
   };
 }
 
@@ -27,31 +26,45 @@ export const authenticateToken = async (
       return;
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-    
-    // Get user from database to ensure they still exist and are active
-    const [user] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        organizationId: users.organizationId,
-        role: users.role,
-        isActive: users.isActive,
-      })
-      .from(users)
-      .where(eq(users.id, decoded.userId))
-      .limit(1);
+    // Verify the JWT token with Supabase
+    const { data: { user }, error } = await supabase.auth.getUser(token);
 
-    if (!user || !user.isActive) {
+    if (error || !user) {
       res.status(401).json({ error: 'Invalid or expired token' });
       return;
     }
 
+    // Get user's organization information from the database
+    let organizationId = user.user_metadata?.organization_id;
+    let role = user.user_metadata?.role || 'user';
+
+    // If organization info is not in metadata, fetch from database
+    if (!organizationId) {
+      try {
+        const dbUser = await db
+          .select({
+            organizationId: users.organizationId,
+            role: users.role,
+          })
+          .from(users)
+          .where(eq(users.email, user.email || ''))
+          .limit(1);
+
+        if (dbUser.length > 0) {
+          organizationId = dbUser[0].organizationId;
+          role = dbUser[0].role;
+        }
+      } catch (dbError) {
+        console.error('Error fetching user organization:', dbError);
+        // Continue with basic auth - some endpoints may not need organizationId
+      }
+    }
+
     req.user = {
       id: user.id,
-      email: user.email,
-      organizationId: user.organizationId,
-      role: user.role,
+      email: user.email || '',
+      role,
+      organizationId,
     };
 
     next();
@@ -67,7 +80,7 @@ export const requireRole = (roles: string[]) => {
       return;
     }
 
-    if (!roles.includes(req.user.role)) {
+    if (!roles.includes(req.user.role || 'user')) {
       res.status(403).json({ error: 'Insufficient permissions' });
       return;
     }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDojos, useDojo } from '../hooks/useCrmData';
-import type { Dojo } from '../lib/schema';
+import type { Dojo } from '../lib/api';
 
 interface DojoWithStats extends Dojo {
   stats?: {

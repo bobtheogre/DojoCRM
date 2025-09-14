@@ -5,11 +5,20 @@ import dotenv from 'dotenv';
 import rateLimit from 'express-rate-limit';
 
 // Import routes
-import authRoutes from './routes/auth';
-import stackAuthRoutes from './routes/stackAuth';
+import healthRoutes from './routes/health';
+import authRoutes from './routes/auth-test';  // Using test version
+// import stackAuthRoutes from './routes/stackAuth';  // Removed - using Supabase now
 import knowledgeBaseRoutes from './routes/knowledgeBase';
 import filesRoutes from './routes/files';
-import studentsRoutes from './routes/students';
+import leadsRoutes from './routes/leadsRouter';
+import programsRoutes from './routes/programsRouter';
+import classesRoutes from './routes/classesRouter';
+import campaignsRoutes from './routes/campaigns';
+import guardiansRoutes from './routes/guardiansRouter';
+import studentPortalRoutes from './routes/studentPortal';
+// import studentsRoutes from './routes/students'; // Temporarily disabled due to DB connection issue
+// import studentsRoutes from './routes/studentsSupabase'; // RLS policies blocking inserts
+import studentsRoutes from './routes/studentsLocal'; // Using local storage for demo
 
 // Import middleware
 // import { errorHandler } from './middleware/errorHandler';
@@ -53,6 +62,28 @@ app.use(limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// Root endpoint
+app.get('/', (req: Request, res: Response) => {
+  res.status(200).json({ 
+    message: 'DojoCRM API Server',
+    version: '1.0.0',
+    status: 'Running',
+    timestamp: new Date().toISOString(),
+    endpoints: {
+      health: '/health',
+      healthDiagnostics: '/api/health',
+      auth: '/api/auth',
+      leads: '/api/leads',
+      programs: '/api/programs',
+      classes: '/api/classes',
+      campaigns: '/api/campaigns',
+      guardians: '/api/guardians',
+      knowledgeBase: '/api/knowledge-base',
+      files: '/api/files'
+    }
+  });
+});
+
 // Health check endpoint
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ 
@@ -63,8 +94,15 @@ app.get('/health', (req: Request, res: Response) => {
 });
 
 // API routes
+app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
-app.use('/api/stack-auth', stackAuthRoutes);
+// app.use('/api/stack-auth', stackAuthRoutes);  // Removed - using Supabase now
+app.use('/api/leads', leadsRoutes);
+app.use('/api/programs', programsRoutes);
+app.use('/api/classes', classesRoutes);
+app.use('/api/campaigns', campaignsRoutes);
+app.use('/api/guardians', guardiansRoutes);
+app.use('/api/portal', studentPortalRoutes);
 app.use('/api/knowledge-base', knowledgeBaseRoutes);
 app.use('/api/files', filesRoutes);
 app.use('/api/students', studentsRoutes);

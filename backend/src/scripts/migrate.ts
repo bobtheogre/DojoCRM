@@ -1,7 +1,7 @@
 // src/scripts/migrate.ts
-import { drizzle } from 'drizzle-orm/neon-http';
-import { migrate } from 'drizzle-orm/neon-http/migrator';
-import { neon } from '@neondatabase/serverless';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import postgres from 'postgres';
 import * as dotenv from 'dotenv';
 import path from 'path';
 
@@ -18,14 +18,15 @@ async function runMigrations() {
   console.log('🔄 Running database migrations...');
   
   try {
-    const sql = neon(DATABASE_URL!);
-    const db = drizzle(sql);
+    const client = postgres(DATABASE_URL!, { max: 1 });
+    const db = drizzle(client);
 
     // Run migrations from the migrations folder
     await migrate(db, { 
       migrationsFolder: path.join(__dirname, '../db/migrations')
     });
 
+    await client.end();
     console.log('✅ Migrations completed successfully!');
   } catch (error) {
     console.error('❌ Migration failed:', error);

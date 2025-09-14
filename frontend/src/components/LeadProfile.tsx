@@ -1,6 +1,7 @@
 // src/components/LeadProfile.tsx
 import React, { useState } from 'react'
 import { type Lead } from '../data/mockLeads'
+import { useTheme } from '../contexts/ThemeContext'
 
 interface LeadProfileProps {
   lead: Lead;
@@ -9,6 +10,7 @@ interface LeadProfileProps {
 }
 
 export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) {
+  const { themeConfig } = useTheme()
   const [isEditing, setIsEditing] = useState(false)
   const [editedLead, setEditedLead] = useState<Lead>(lead)
 
@@ -24,21 +26,21 @@ export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) 
 
   const getStatusColor = (status: Lead['status']) => {
     const colors = {
-      new: 'bg-blue-100 text-blue-800 border-blue-200',
-      contacted: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      interested: 'bg-green-100 text-green-800 border-green-200',
-      scheduled: 'bg-purple-100 text-purple-800 border-purple-200',
-      converted: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      lost: 'bg-red-100 text-red-800 border-red-200'
+      new: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
+      contacted: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
+      interested: 'bg-green-500/20 text-green-300 border-green-500/30',
+      scheduled: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
+      converted: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+      lost: 'bg-red-500/20 text-red-300 border-red-500/30'
     }
     return colors[status] || colors.new
   }
 
   const getPriorityColor = (priority: Lead['priority']) => {
     const colors = {
-      low: 'bg-gray-100 text-gray-800 border-gray-200',
-      medium: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      high: 'bg-red-100 text-red-800 border-red-200'
+      low: 'bg-gray-500/20 text-gray-300 border-gray-500/30',
+      medium: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
+      high: 'bg-red-500/20 text-red-300 border-red-500/30'
     }
     return colors[priority] || colors.low
   }
@@ -168,12 +170,12 @@ export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) 
         <div className="flex items-center gap-4">
           <button
             onClick={onBack}
-            className="p-2 hover:bg-white/20 rounded-xl transition-colors duration-200"
+            className={`p-2 ${themeConfig.button} hover:${themeConfig.activeButton} rounded-xl transition-colors duration-200`}
           >
             ← Back
           </button>
           <div>
-            <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            <h2 className={`text-2xl font-bold ${themeConfig.text}`}>
               {lead.firstName} {lead.lastName}
             </h2>
             <div className="flex items-center gap-2 mt-1">
@@ -195,56 +197,56 @@ export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) 
       </div>
 
       {/* Contact Information */}
-      <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Contact Information</h3>
+      <div className={`${themeConfig.card} rounded-2xl border ${themeConfig.border} shadow-lg p-6`}>
+        <h3 className={`text-lg font-semibold ${themeConfig.text} mb-4`}>Contact Information</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <div className="text-sm text-gray-600">Email</div>
-            <div className="font-medium">{lead.email}</div>
+            <div className={`text-sm ${themeConfig.secondaryText}`}>Email</div>
+            <div className={`font-medium ${themeConfig.text}`}>{lead.email}</div>
           </div>
           <div>
-            <div className="text-sm text-gray-600">Phone</div>
-            <div className="font-medium">{lead.phone}</div>
+            <div className={`text-sm ${themeConfig.secondaryText}`}>Phone</div>
+            <div className={`font-medium ${themeConfig.text}`}>{lead.phone}</div>
           </div>
           <div>
-            <div className="text-sm text-gray-600">Preferred Contact</div>
-            <div className="font-medium capitalize">{lead.preferredContactMethod}</div>
+            <div className={`text-sm ${themeConfig.secondaryText}`}>Preferred Contact</div>
+            <div className={`font-medium capitalize ${themeConfig.text}`}>{lead.preferredContactMethod}</div>
           </div>
           <div>
-            <div className="text-sm text-gray-600">Best Time to Contact</div>
-            <div className="font-medium">{lead.bestTimeToContact}</div>
+            <div className={`text-sm ${themeConfig.secondaryText}`}>Best Time to Contact</div>
+            <div className={`font-medium ${themeConfig.text}`}>{lead.bestTimeToContact}</div>
           </div>
         </div>
       </div>
 
       {/* Lead Details */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Lead Details</h3>
+        <div className={`${themeConfig.card} rounded-2xl border ${themeConfig.border} shadow-lg p-6`}>
+          <h3 className={`text-lg font-semibold ${themeConfig.text} mb-4`}>Lead Details</h3>
           <div className="space-y-3">
             <div>
-              <div className="text-sm text-gray-600">Source</div>
-              <div className="font-medium">{lead.source}</div>
+              <div className={`text-sm ${themeConfig.secondaryText}`}>Source</div>
+              <div className={`font-medium ${themeConfig.text}`}>{lead.source}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Date Created</div>
-              <div className="font-medium">{new Date(lead.dateCreated).toLocaleDateString()}</div>
+              <div className={`text-sm ${themeConfig.secondaryText}`}>Date Created</div>
+              <div className={`font-medium ${themeConfig.text}`}>{new Date(lead.dateCreated).toLocaleDateString()}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Estimated Value</div>
-              <div className="font-medium">${lead.estimatedValue.toLocaleString()}</div>
+              <div className={`text-sm ${themeConfig.secondaryText}`}>Estimated Value</div>
+              <div className={`font-medium ${themeConfig.text}`}>${lead.estimatedValue.toLocaleString()}</div>
             </div>
             {lead.assignedTo && (
               <div>
-                <div className="text-sm text-gray-600">Assigned To</div>
-                <div className="font-medium">{lead.assignedTo}</div>
+                <div className={`text-sm ${themeConfig.secondaryText}`}>Assigned To</div>
+                <div className={`font-medium ${themeConfig.text}`}>{lead.assignedTo}</div>
               </div>
             )}
           </div>
         </div>
 
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Programs of Interest</h3>
+        <div className={`${themeConfig.card} rounded-2xl border ${themeConfig.border} shadow-lg p-6`}>
+          <h3 className={`text-lg font-semibold ${themeConfig.text} mb-4`}>Programs of Interest</h3>
           <div className="flex flex-wrap gap-2">
             {lead.interestedPrograms.map((program, index) => (
               <span
@@ -259,8 +261,8 @@ export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) 
       </div>
 
       {/* Follow-up Information */}
-      <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Follow-up Information</h3>
+      <div className={`${themeConfig.card} rounded-2xl border ${themeConfig.border} shadow-lg p-6`}>
+        <h3 className={`text-lg font-semibold ${themeConfig.text} mb-4`}>Follow-up Information</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {lead.lastContact && (
             <div>
@@ -279,9 +281,9 @@ export default function LeadProfile({ lead, onBack, onEdit }: LeadProfileProps) 
 
       {/* Notes */}
       {lead.notes && (
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Notes</h3>
-          <p className="text-gray-700 whitespace-pre-wrap">{lead.notes}</p>
+        <div className={`${themeConfig.card} rounded-2xl border ${themeConfig.border} shadow-lg p-6`}>
+          <h3 className={`text-lg font-semibold ${themeConfig.text} mb-4`}>Notes</h3>
+          <p className={`${themeConfig.text} whitespace-pre-wrap`}>{lead.notes}</p>
         </div>
       )}
 

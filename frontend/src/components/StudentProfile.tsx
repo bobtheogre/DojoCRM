@@ -27,6 +27,8 @@ interface Student {
     attendanceRate: number
   }
   avatar?: string
+  photoUrl?: string
+  photoThumbnailUrl?: string
   isMinor: boolean
   guardians?: Guardian[]
   leadSource: string
@@ -40,6 +42,8 @@ interface Guardian {
   email: string
   phone: string
   avatar?: string
+  photoUrl?: string
+  photoThumbnailUrl?: string
   isPrimary: boolean
 }
 
@@ -177,7 +181,7 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center space-y-6 sm:space-y-0 sm:space-x-8">
           {/* Avatar */}
           <AvatarSection
-            src={student.avatar}
+            src={student.photoUrl || student.avatar}
             name={`${student.firstName} ${student.lastName}`}
             type="student"
           />
@@ -499,7 +503,7 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
                       return (
                         <div className="flex items-center space-x-4">
                           <AvatarSection
-                            src={primaryGuardian.avatar}
+                            src={primaryGuardian.photoUrl || primaryGuardian.avatar}
                             name={`${primaryGuardian.firstName} ${primaryGuardian.lastName}`}
                             type="guardian"
                             guardianId={primaryGuardian.id}
@@ -559,7 +563,7 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
                     <div key={guardian.id} className="bg-white/5 rounded-lg p-6 hover:bg-white/10 transition-all duration-200">
                       <div className="flex items-start space-x-4">
                         <AvatarSection
-                          src={guardian.avatar}
+                          src={guardian.photoUrl || guardian.avatar}
                           name={`${guardian.firstName} ${guardian.lastName}`}
                           type="guardian"
                           guardianId={guardian.id}

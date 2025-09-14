@@ -21,6 +21,8 @@ interface ThemeConfig {
   buttonHover: string
   activeButton: string
   activeBorder: string
+  input: string
+  dateInput: string
 }
 
 const themeConfigs: Record<Theme, ThemeConfig> = {
@@ -36,7 +38,9 @@ const themeConfigs: Record<Theme, ThemeConfig> = {
     button: 'bg-white/10 hover:bg-white/20 border-white/20',
     buttonHover: 'hover:bg-white/30',
     activeButton: 'bg-blue-500/30 backdrop-blur-md',
-    activeBorder: 'border-blue-400/50'
+    activeBorder: 'border-blue-400/50',
+    input: 'bg-white/10 text-white placeholder-white/50',
+    dateInput: 'bg-white/10 text-white [color-scheme:dark]'
   },
   light: {
     name: 'Light',
@@ -50,7 +54,9 @@ const themeConfigs: Record<Theme, ThemeConfig> = {
     button: 'bg-gray-100/80 hover:bg-gray-200/80 border-gray-200',
     buttonHover: 'hover:bg-gray-300/80',
     activeButton: 'bg-blue-200/60 backdrop-blur-md',
-    activeBorder: 'border-blue-400/60'
+    activeBorder: 'border-blue-400/60',
+    input: 'bg-white text-gray-900 placeholder-gray-400',
+    dateInput: 'bg-white text-gray-900 [color-scheme:light]'
   },
   synthwave: {
     name: 'Synthwave',
@@ -64,7 +70,9 @@ const themeConfigs: Record<Theme, ThemeConfig> = {
     button: 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400/30',
     buttonHover: 'hover:bg-pink-500/30',
     activeButton: 'bg-pink-500/40 backdrop-blur-md',
-    activeBorder: 'border-pink-400/70'
+    activeBorder: 'border-pink-400/70',
+    input: 'bg-purple-900/40 text-cyan-100 placeholder-cyan-300/50',
+    dateInput: 'bg-purple-900/40 text-cyan-100 [color-scheme:dark]'
   },
   colorblind: {
     name: 'Colorblind Friendly',
@@ -78,7 +86,9 @@ const themeConfigs: Record<Theme, ThemeConfig> = {
     button: 'bg-slate-600/40 hover:bg-slate-600/60 border-slate-400/30',
     buttonHover: 'hover:bg-slate-500/60',
     activeButton: 'bg-amber-500/30 backdrop-blur-md',
-    activeBorder: 'border-amber-400/60'
+    activeBorder: 'border-amber-400/60',
+    input: 'bg-slate-700/60 text-slate-100 placeholder-slate-400',
+    dateInput: 'bg-slate-700/60 text-slate-100 [color-scheme:dark]'
   }
 }
 

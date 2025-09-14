@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { useTheme } from '../contexts/ThemeContext'
 import { useLeads } from '../hooks/useCrmData'
 import { mockLeads, searchLeads, filterLeadsByStatus, getLeadsNeedingFollowUp, type Lead } from '../data/mockLeads'
-import type { Lead as DbLead } from '../lib/schema'
+import type { Lead as DbLead } from '../lib/api'
 
 interface LeadManagementProps {
   onSelectLead: (lead: Lead) => void;
@@ -83,7 +83,7 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
     const needsFollowUp = getLeadsNeedingFollowUp(mockLeads).some(f => f.id === lead.id)
     if (needsFollowUp) {
       return (
-        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200 ml-2">
+        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-500/20 text-red-300 ml-2">
           🔥 Follow-up Due
         </span>
       )
@@ -92,30 +92,25 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Lead Management
-          </h2>
-          <p className={`${themeConfig.textSecondary} mt-1`}>Track and manage potential students</p>
-        </div>
-        <button className="px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-300 hover:scale-105">
-          + Add New Lead
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <h1 className="text-2xl sm:text-3xl font-bold text-white">Leads</h1>
+        <button className="bg-blue-500/30 hover:bg-blue-500/50 text-blue-200 px-4 sm:px-6 py-2 sm:py-3 rounded-lg sm:rounded-xl backdrop-blur-md border border-blue-500/30 transition-all duration-300 hover:shadow-lg text-sm sm:text-base">
+          + Add Lead
         </button>
       </div>
 
       {/* Filters */}
-      <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-6">
+      <div className="bg-white/10 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/20 shadow-lg p-4 sm:p-6">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Search */}
           <div>
-            <label className={`block text-sm font-medium ${themeConfig.text} mb-2`}>Search Leads</label>
+            <label className="block text-sm font-medium text-white/80 mb-2">Search Leads</label>
             <input
               type="text"
               placeholder="Search by name, email, or phone..."
-              className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 bg-white/10 border border-white/20 rounded-lg sm:rounded-xl text-white placeholder-white/50 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -123,10 +118,10 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
 
           {/* Status Filter */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+            <label className="block text-sm font-medium text-white/80 mb-2">Status</label>
             <select
               title="Filter leads by status"
-              className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 bg-white/10 border border-white/20 rounded-lg sm:rounded-xl text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -145,11 +140,11 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
             <label className="flex items-center">
               <input
                 type="checkbox"
-                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                className="rounded border-white/20 bg-white/10 text-blue-500 focus:ring-blue-500"
                 checked={showFollowUpOnly}
                 onChange={(e) => setShowFollowUpOnly(e.target.checked)}
               />
-              <span className="ml-2 text-sm font-medium text-gray-700">
+              <span className="ml-2 text-sm font-medium text-white/80">
                 Needs Follow-up Only
               </span>
             </label>
@@ -158,43 +153,43 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-blue-500/30 backdrop-blur-xl rounded-lg sm:rounded-xl border border-white/20 shadow-lg p-3 sm:p-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-blue-600">{mockLeads.length}</div>
-            <div className="text-sm text-gray-600">Total Leads</div>
+            <div className="text-xl sm:text-2xl font-bold text-white">{mockLeads.length}</div>
+            <div className="text-xs sm:text-sm text-white/80">Total Leads</div>
           </div>
         </div>
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-4">
+        <div className="bg-green-500/30 backdrop-blur-xl rounded-lg sm:rounded-xl border border-white/20 shadow-lg p-3 sm:p-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-green-600">
+            <div className="text-xl sm:text-2xl font-bold text-white">
               {filterLeadsByStatus(mockLeads, 'interested').length}
             </div>
-            <div className="text-sm text-gray-600">Interested</div>
+            <div className="text-xs sm:text-sm text-white/80">Interested</div>
           </div>
         </div>
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-4">
+        <div className="bg-purple-500/30 backdrop-blur-xl rounded-lg sm:rounded-xl border border-white/20 shadow-lg p-3 sm:p-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-purple-600">
+            <div className="text-xl sm:text-2xl font-bold text-white">
               {filterLeadsByStatus(mockLeads, 'scheduled').length}
             </div>
-            <div className="text-sm text-gray-600">Scheduled</div>
+            <div className="text-xs sm:text-sm text-white/80">Scheduled</div>
           </div>
         </div>
-        <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg p-4">
+        <div className="bg-red-500/30 backdrop-blur-xl rounded-lg sm:rounded-xl border border-white/20 shadow-lg p-3 sm:p-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-red-600">
+            <div className="text-xl sm:text-2xl font-bold text-white">
               {getLeadsNeedingFollowUp(mockLeads).length}
             </div>
-            <div className="text-sm text-gray-600">Need Follow-up</div>
+            <div className="text-xs sm:text-sm text-white/80">Need Follow-up</div>
           </div>
         </div>
       </div>
 
       {/* Leads List */}
-      <div className="bg-white/30 backdrop-blur-xl rounded-2xl border border-white/50 shadow-lg overflow-hidden">
-        <div className="p-6 border-b border-white/20">
-          <h3 className="text-lg font-semibold text-gray-800">
+      <div className="bg-white/10 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/20 shadow-lg overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-white/20">
+          <h3 className="text-lg font-semibold text-white">
             Leads ({filteredLeads.length})
           </h3>
         </div>
@@ -202,23 +197,33 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
           {filteredLeads.map((lead) => (
             <div
               key={lead.id}
-              className="p-6 hover:bg-white/20 cursor-pointer transition-colors duration-200"
-              onClick={() => onSelectLead(lead)}
+              className="p-4 sm:p-6 hover:bg-white/10 cursor-pointer transition-all duration-200 hover:scale-[1.01]"
+              onClick={() => {
+                console.log('Lead clicked:', lead)
+                onSelectLead(lead)
+              }}
             >
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-semibold text-gray-800">{lead.firstName} {lead.lastName}</h4>
-                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(lead.status)}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-semibold text-white">{lead.firstName} {lead.lastName}</h4>
+                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                      lead.status === 'new' ? 'bg-blue-500/20 text-blue-300' :
+                      lead.status === 'contacted' ? 'bg-yellow-500/20 text-yellow-300' :
+                      lead.status === 'interested' ? 'bg-green-500/20 text-green-300' :
+                      lead.status === 'scheduled' ? 'bg-purple-500/20 text-purple-300' :
+                      lead.status === 'converted' ? 'bg-emerald-500/20 text-emerald-300' :
+                      'bg-red-500/20 text-red-300'
+                    }`}>
                       {lead.status.charAt(0).toUpperCase() + lead.status.slice(1)}
                     </span>
                     {getUrgencyIndicator(lead)}
                   </div>
-                  <div className="mt-1 text-sm text-gray-600">
+                  <div className="mt-1 text-sm text-white/60">
                     <div>{lead.email}</div>
                     <div>{lead.phone}</div>
                   </div>
-                  <div className="mt-2 text-sm text-gray-700">
+                  <div className="mt-2 text-sm text-white/80">
                     <div><strong>Source:</strong> {lead.source}</div>
                     <div><strong>Programs:</strong> {lead.interestedPrograms.join(', ')}</div>
                     {lead.notes && (
@@ -226,7 +231,7 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
                     )}
                   </div>
                 </div>
-                <div className="text-right text-sm text-gray-600">
+                <div className="text-right text-sm text-white/60 flex-shrink-0">
                   <div>Created: {new Date(lead.dateCreated).toLocaleDateString()}</div>
                   {lead.lastContact && (
                     <div>Last Contact: {new Date(lead.lastContact).toLocaleDateString()}</div>
@@ -240,10 +245,15 @@ export default function LeadManagement({ onSelectLead }: LeadManagementProps) {
           ))}
         </div>
         {filteredLeads.length === 0 && (
-          <div className="p-12 text-center text-gray-500">
-            <div className="text-4xl mb-4">🔍</div>
-            <div className="text-lg font-medium">No leads found</div>
-            <div className="text-sm">Try adjusting your search or filters</div>
+          <div className="p-12 text-center">
+            <div className="text-6xl mb-4">🔍</div>
+            <h3 className="text-xl font-semibold text-white mb-2">No Leads Found</h3>
+            <p className="text-white/60 mb-6">
+              {searchQuery ? 'No leads match your search criteria.' : 'Get started by adding your first lead.'}
+            </p>
+            <button className="bg-blue-500/30 hover:bg-blue-500/50 text-blue-200 px-6 py-3 rounded-xl transition-all duration-300">
+              + Add First Lead
+            </button>
           </div>
         )}
       </div>

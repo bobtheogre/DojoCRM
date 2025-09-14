@@ -1,58 +1,68 @@
 // src/components/Dashboard.tsx
 import React, { useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
-import { useTheme } from '../contexts/ThemeContext'
 import { useNavigate } from 'react-router-dom'
-import { useDashboardData } from '../hooks/useCrmData'
+import { useDashboardStats, useStudents } from '../hooks/useApi'
+import { StudentsService } from '../lib/api'
 import ThemeSelector from './ThemeSelector'
 import SearchBar from './SearchBar'
 import QuickActions from './QuickActions'
+import RecordPaymentModal from './RecordPaymentModal'
+import UserProfile from './UserProfile'
 import DojoAdmin from './DojoAdmin'
-import StudentProfile from './StudentProfile'
 import LeadManagement from './LeadManagement'
-import LeadProfile from './LeadProfile'
+import LeadDetailsEnhanced from './LeadDetailsEnhanced'
 import ClassManagement from './ClassManagement'
 import ClassCheckIn from './ClassCheckIn'
 import AddStudentForm from './AddStudentForm'
-import { StudentsService } from '../lib/services'
-import { mockStudents, searchStudents, type Student } from '../data/mockStudents'
+import CampaignManagement from './CampaignManagement'
+import { uploadPhoto, ensureStorageBucket } from '../utils/photoUpload'
 import { mockLeads, type Lead } from '../data/mockLeads'
 import { type ClassSession } from '../data/mockClasses'
-
-interface CreateStudentData {
-  email: string;
-  firstName: string;
-  lastName: string;
-  schoolName?: string;
-  organizationId?: string;
-  dateOfBirth?: string;
-  emergencyContactName?: string;
-  emergencyContactPhone?: string;
-  medicalConditions?: string;
-  beltRank?: string;
-  status?: string;
-}
+import type { Student } from '../services/types'
 
 const Dashboard: React.FC = () => {
   const { user, signOut } = useAuth()
-  const { themeConfig } = useTheme()
   const navigate = useNavigate()
-  const { stats: dashboardStats } = useDashboardData()
+  
+  // Use new API hooks
+  const { stats: dashboardStats } = useDashboardStats()
+  const { students } = useStudents()
+  
   const [activeTab, setActiveTab] = useState('overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [selectedClass, setSelectedClass] = useState<ClassSession | null>(null)
-  const [filteredStudents, setFilteredStudents] = useState(mockStudents)
+  const [filteredStudents, setFilteredStudents] = useState<Student[]>([])
   const [showAddStudentForm, setShowAddStudentForm] = useState(false)
+  const [showPaymentModal, setShowPaymentModal] = useState(false)
+
+  // Update filtered students when students data changes
+  React.useEffect(() => {
+    if (students) {
+      const filtered = students.filter((student) => {
+        const profile = student.profile
+        if (!profile) return false
+        
+        const fullName = (profile.full_name || '').toLowerCase()
+        const searchLower = searchQuery.toLowerCase()
+        
+        return fullName.includes(searchLower) ||
+               profile.email?.toLowerCase().includes(searchLower) ||
+               profile.phone?.includes(searchQuery) ||
+               student.student_id.toLowerCase().includes(searchLower)
+      })
+      setFilteredStudents(filtered)
+    }
+  }, [students, searchQuery])
 
   // Use real data if available, fallback to mock data
   const stats = dashboardStats ? {
     totalStudents: dashboardStats.totalStudents,
-    activeClasses: dashboardStats.activeClasses,
-    monthlyRevenue: 12450, // Keep mock for now until we add payment tracking
-    upcomingEvents: 3 // Keep mock for now until we add events
+    activeClasses: dashboardStats.totalClasses,
+    monthlyRevenue: dashboardStats.monthlyRevenue,
+    upcomingEvents: dashboardStats.upcomingEvents
   } : {
     totalStudents: 127,
     activeClasses: 8,
@@ -60,10 +70,8 @@ const Dashboard: React.FC = () => {
     upcomingEvents: 3
   }
 
-  // Calculate active leads from real data or fallback to mock
-  const activeLeadsCount = dashboardStats ? 
-    (dashboardStats.newLeads + dashboardStats.contactedLeads + dashboardStats.trialScheduled) :
-    mockLeads.filter(lead => !['converted', 'lost'].includes(lead.status)).length
+  // Calculate active leads from mock data for now
+  const activeLeadsCount = mockLeads.filter(lead => !['converted', 'lost'].includes(lead.status)).length
 
   const upcomingClasses = [
     { id: 1, name: 'Adult Karate', time: '6:00 PM', students: 15, instructor: 'Sensei Williams' },
@@ -89,29 +97,99 @@ const Dashboard: React.FC = () => {
     setShowAddStudentForm(false)
   }
 
-  const handleSubmitStudent = async (studentData: CreateStudentData) => {
+  const handleSubmitStudent = async (studentData: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    schoolName?: string;
+    organizationId?: string;
+    dateOfBirth?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    medicalConditions?: string;
+    beltRank?: string;
+    status?: string;
+    guardians?: any[];
+    photoUrl?: string;
+    photoThumbnailUrl?: string;
+  }) => {
     try {
+      // Ensure storage bucket exists
+      await ensureStorageBucket();
+
+      let photoUrls = { photoUrl: undefined as string | undefined, photoThumbnailUrl: undefined as string | undefined };
+
+      // Handle photo upload if provided
+      if (studentData.photoUrl && studentData.photoUrl.startsWith('data:')) {
+        // For now, store the base64 image directly
+        // We'll upload to Supabase storage after the bucket is properly configured
+        photoUrls.photoUrl = studentData.photoUrl;
+        photoUrls.photoThumbnailUrl = studentData.photoUrl;
+
+        // Try to upload to Supabase storage (will fallback to local storage if it fails)
+        const tempId = `temp_${Date.now()}`;
+        const uploadResult = await uploadPhoto(studentData.photoUrl, 'students', tempId);
+        if (uploadResult) {
+          photoUrls = uploadResult;
+        }
+      }
+
       // Add a default organization ID for now (this should come from user context in a real app)
       const studentWithOrg = {
         ...studentData,
-        organizationId: 'default-org-id' // This should be dynamic based on user's organization
+        organizationId: studentData.organizationId || 'default-org-id',
+        photoUrl: photoUrls.photoUrl,
+        photoThumbnailUrl: photoUrls.photoThumbnailUrl
       }
 
-      await StudentsService.createStudent(studentWithOrg)
-      
+      // Don't send base64 data to API, only URLs
+      // If we're using base64 (local storage), don't send it to the backend
+      if (studentWithOrg.photoUrl && studentWithOrg.photoUrl.startsWith('data:')) {
+        delete (studentWithOrg as any).photoUrl;
+        delete (studentWithOrg as any).photoThumbnailUrl;
+      }
+
+      // Create the student using the API
+      console.log('Creating student:', studentWithOrg)
+      const createdStudent = await StudentsService.create({
+        ...studentWithOrg,
+        photoUrl: photoUrls.photoUrl,
+        photoThumbnailUrl: photoUrls.photoThumbnailUrl
+      });
+
+      if (!createdStudent) {
+        throw new Error('Failed to create student')
+      }
+
+      console.log('Student created successfully:', createdStudent)
+
+      // Handle guardian photos if any
+      if (studentData.guardians && studentData.guardians.length > 0) {
+        for (const guardian of studentData.guardians) {
+          if (guardian.photoUrl && guardian.photoUrl.startsWith('data:')) {
+            const guardianPhotoResult = await uploadPhoto(
+              guardian.photoUrl,
+              'guardians',
+              `${createdStudent.id}_${guardian.id || Date.now()}`
+            );
+            if (guardianPhotoResult) {
+              guardian.photoUrl = guardianPhotoResult.photoUrl;
+              guardian.photoThumbnailUrl = guardianPhotoResult.thumbnailUrl;
+            }
+          }
+        }
+        console.log('Guardian creation with photos will be implemented separately:', studentData.guardians)
+      }
+
       // Close the form and refresh the students list
       setShowAddStudentForm(false)
-      
-      // TODO: Refresh the students list from the API
-      // For now, we could switch to the students tab
+
+      // Switch to the students tab to show the new student
       setActiveTab('students')
-      
-      // Show success message (you might want to add a toast notification here)
-      console.log('Student created successfully')
-      
+
     } catch (error) {
       console.error('Error creating student:', error)
-      // Error is handled in the form component
+      // Re-throw error so the form can handle it
       throw error
     }
   }
@@ -123,222 +201,194 @@ const Dashboard: React.FC = () => {
   }
 
   const handleRecordPayment = () => {
+    setShowPaymentModal(true)
+  }
+
+  const handlePaymentRecorded = (payment: any) => {
+    console.log('Payment recorded:', payment)
+    // TODO: Send payment to backend API
+    // For now, just show success
     setActiveTab('payments')
-    console.log('Record Payment clicked')
-    // TODO: Open payment recording modal or navigate to payments
   }
 
   // Search handler
   const handleSearch = (query: string) => {
     setSearchQuery(query)
-    setFilteredStudents(searchStudents(mockStudents, query))
     console.log('Search query:', query)
   }
 
-  // Student handlers
+  // Student handlers (disabled for now while StudentProfile is being updated)
   const handleStudentClick = (student: Student) => {
-    setSelectedStudent(student)
-  }
-
-  const handleBackToDashboard = () => {
-    setSelectedStudent(null)
-  }
-
-  const handleEditStudent = (student: Student) => {
-    console.log('Edit student:', student)
-    // TODO: Implement edit student modal or form
-  }
-
-  const handleTakePhoto = (type: 'student' | 'guardian', guardianId?: number) => {
-    console.log('Take photo for:', type, guardianId)
-    // TODO: Implement camera functionality
+    console.log('Student clicked:', student)
+    // TODO: Re-enable when StudentProfile is updated for new data structure
   }
 
   const StatCard: React.FC<{ title: string; value: string | number; icon: string; color: string; onClick?: () => void }> = 
     ({ title, value, icon, color, onClick }) => (
       <div 
-        className={`bg-white/20 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/30 shadow-lg p-3 sm:p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:scale-105 ${onClick ? 'cursor-pointer' : ''}`}
         onClick={onClick}
+        className={`${color} backdrop-blur-xl rounded-lg sm:rounded-xl lg:rounded-2xl border border-white/20 shadow-lg p-3 sm:p-4 lg:p-6 transition-all duration-300 hover:scale-105 hover:shadow-xl cursor-pointer`}
       >
         <div className="flex items-center justify-between">
-          <div className="min-w-0 flex-1">
-            <p className="text-white/70 text-xs sm:text-sm font-medium truncate">{title}</p>
-            <p className="text-white text-lg sm:text-xl lg:text-2xl font-bold mt-1">{value}</p>
+          <div className="text-white">
+            <p className="text-xs sm:text-sm lg:text-base text-white/80">{title}</p>
+            <p className="text-xl sm:text-2xl lg:text-3xl font-bold mt-1">{value}</p>
           </div>
-          <div className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-lg sm:rounded-xl ${color} flex items-center justify-center text-white text-sm sm:text-lg lg:text-xl flex-shrink-0 ml-2`}>
+          <div className="text-2xl sm:text-3xl lg:text-4xl opacity-80">
             {icon}
           </div>
         </div>
       </div>
     )
 
+  const navItems = [
+    { id: 'overview', label: 'Overview', icon: '📊' },
+    { id: 'students', label: 'Students', icon: '👥', count: stats.totalStudents },
+    { id: 'classes', label: 'Classes', icon: '🥋', count: stats.activeClasses },
+    { id: 'leads', label: 'Leads', icon: '🎯', count: activeLeadsCount },
+    { id: 'campaigns', label: 'Campaigns', icon: '📢' },
+    { id: 'payments', label: 'Payments', icon: '💰' },
+    { id: 'analytics', label: 'Analytics', icon: '📈' },
+    { id: 'settings', label: 'Settings', icon: '⚙️' }
+  ]
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center">
+        <div className="text-white text-xl">Loading...</div>
+      </div>
+    )
+  }
+
   return (
-    <div className={`min-h-screen h-screen overflow-hidden ${themeConfig.background} flex`}>
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-blue-900 to-purple-900 flex">
+      {/* Mobile Sidebar Overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-64' : 'w-16'} transition-all duration-300 ease-in-out flex-shrink-0 ${themeConfig.sidebar} border-r ${themeConfig.border}`}>
-        <div className="h-full flex flex-col">
-          {/* Sidebar Header */}
-          <div className={`flex items-center justify-between p-4 border-b ${themeConfig.border}`}>
-            <div className={`${sidebarOpen ? 'block' : 'hidden'} ${themeConfig.text} font-bold text-lg`}>
-              🥋 DojoCRM
+      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white/10 backdrop-blur-xl border-r border-white/20 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 ease-in-out`}>
+        <div className="flex flex-col h-full">
+          {/* Logo */}
+          <div className="flex items-center justify-between p-4 sm:p-6">
+            <div className="flex items-center space-x-3">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-r from-blue-400 to-purple-500 rounded-lg flex items-center justify-center">
+                <span className="text-white font-bold text-lg sm:text-xl">🥋</span>
+              </div>
+              <div className="text-white">
+                <h1 className="font-bold text-lg sm:text-xl">DojoCRM</h1>
+                <p className="text-xs sm:text-sm text-white/60">Martial Arts Management</p>
+              </div>
             </div>
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className={`${themeConfig.text} hover:${themeConfig.activeButton} p-2 rounded-lg transition-all duration-200 hover:shadow-md`}
-              aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            <button 
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden text-white hover:bg-white/10 p-2 rounded-lg"
             >
-              <svg className="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                {sidebarOpen ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                )}
-              </svg>
+              ✕
             </button>
           </div>
 
-          {/* Navigation Menu */}
-          <nav className="flex-1 p-4 space-y-1">
-            {[
-              { id: 'overview', label: 'Overview', icon: '📊' },
-              { id: 'students', label: 'Students', icon: '👥' },
-              { id: 'leads', label: 'Leads', icon: '🎯' },
-              { id: 'classes', label: 'Classes', icon: '🥋' },
-              { id: 'payments', label: 'Payments', icon: '💳' },
-              { id: 'reports', label: 'Reports', icon: '📈' },
-              { id: 'settings', label: 'Settings', icon: '⚙️' }
-            ].map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center ${sidebarOpen ? 'space-x-3' : 'justify-center'} p-3 rounded-xl transition-all duration-200 ${
-                  activeTab === item.id
-                    ? `${themeConfig.activeButton} ${themeConfig.text} shadow-lg border ${themeConfig.activeBorder} font-semibold`
-                    : `${themeConfig.textSecondary} hover:${themeConfig.button} hover:${themeConfig.text} hover:shadow-md`
-                }`}
-                title={!sidebarOpen ? item.label : undefined}
-              >
-                <span className={`text-lg flex-shrink-0 ${!sidebarOpen ? 'mx-0' : ''}`}>{item.icon}</span>
-                <span className={`${sidebarOpen ? 'block' : 'hidden'} font-medium truncate`}>
-                  {item.label}
-                </span>
-              </button>
-            ))}
+          {/* Navigation */}
+          <nav className="flex-1 px-4 pb-4">
+            <div className="space-y-2">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id)
+                    setSidebarOpen(false)
+                  }}
+                  className={`w-full flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 rounded-lg sm:rounded-xl text-left transition-all duration-200 ${
+                    activeTab === item.id
+                      ? 'bg-white/20 text-white shadow-lg'
+                      : 'text-white/70 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center space-x-3">
+                    <span className="text-lg sm:text-xl">{item.icon}</span>
+                    <span className="font-medium text-sm sm:text-base">{item.label}</span>
+                  </div>
+                  {item.count !== undefined && (
+                    <span className="bg-white/20 text-white px-2 py-1 rounded-full text-xs font-medium">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           </nav>
 
-          {/* User Section */}
-          <div className={`p-4 border-t ${themeConfig.border}`}>
-            <div className={`${sidebarOpen ? 'block' : 'hidden'} mb-3`}>
-              <div className={`${themeConfig.textSecondary} text-xs uppercase tracking-wider mb-1`}>Account</div>
-              <div className={`${themeConfig.text} text-sm truncate`}>
-                {user?.displayName?.split(' ')[0] || user?.primaryEmail?.split('@')[0] || 'User'}
+          {/* User Profile */}
+          <div className="p-4 border-t border-white/20">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-r from-green-400 to-blue-500 rounded-full flex items-center justify-center">
+                <span className="text-white font-bold">
+                  {user?.email?.charAt(0).toUpperCase() || 'U'}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-white font-medium text-sm truncate">
+                  {user?.email?.split('@')[0] || 'User'}
+                </p>
+                <p className="text-white/60 text-xs">Administrator</p>
               </div>
             </div>
             <button
               onClick={handleSignOut}
-              className={`w-full flex items-center ${sidebarOpen ? 'space-x-3' : 'justify-center'} p-3 rounded-lg bg-red-500/20 hover:bg-red-500/30 ${themeConfig.text} transition-all duration-200`}
-              title={!sidebarOpen ? 'Sign Out' : undefined}
+              className="w-full bg-red-500/20 hover:bg-red-500/30 text-red-300 py-2 rounded-lg text-sm transition-all duration-200"
             >
-              <span className={`text-lg flex-shrink-0 ${!sidebarOpen ? 'mx-0' : ''}`}>🚪</span>
-              <span className={`${sidebarOpen ? 'block' : 'hidden'} font-medium`}>
-                Sign Out
-              </span>
+              Sign Out
             </button>
           </div>
         </div>
-      </div>
+      </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className={`${themeConfig.card} border-b ${themeConfig.border} flex-shrink-0`}>
-          <div className="max-w-full mx-auto px-3 sm:px-4 lg:px-6 xl:px-8">
-            <div className="flex justify-between items-center h-16 sm:h-18 space-x-4">
-              {/* Left Side - Title */}
-              <div className="flex items-center space-x-4 min-w-0">
-                <h1 className={`${themeConfig.text} text-lg sm:text-xl font-bold capitalize truncate`}>
-                  {activeTab === 'overview' ? 'DigiDojo' : activeTab}
-                </h1>
-              </div>
-
-              {/* Center - Search Bar (hidden on mobile) */}
-              <div className="hidden lg:flex flex-1 justify-center max-w-md">
+        {/* Top Bar */}
+        <header className="bg-white/10 backdrop-blur-xl border-b border-white/20 px-3 sm:px-4 lg:px-6 xl:px-8 py-3 sm:py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              {/* Mobile Menu Button */}
+              <button
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+                className="lg:hidden text-white hover:bg-white/10 p-2 rounded-lg"
+              >
+                ☰
+              </button>
+              
+              {/* Search Bar */}
+              <div className="hidden sm:block">
                 <SearchBar onSearch={handleSearch} />
               </div>
-              
-              {/* Right Side - Actions and Controls */}
-              <div className="flex items-center space-x-2 flex-shrink-0">
-                {/* Quick Actions - show on larger screens */}
-                <div className="hidden xl:block">
-                  <QuickActions 
-                    onAddStudent={handleAddStudent}
-                    onScheduleClass={handleScheduleClass}
-                    onRecordPayment={handleRecordPayment}
-                  />
-                </div>
-
-                {/* Theme Selector - show on larger screens */}
-                <div className="hidden sm:block">
-                  <ThemeSelector />
-                </div>
-                
-                {/* Mobile navigation dropdown - only show on small screens */}
-                <div className="lg:hidden">
-                  <select 
-                    value={activeTab} 
-                    onChange={(e) => setActiveTab(e.target.value)}
-                    className="bg-white/10 backdrop-blur-md text-white text-sm rounded-lg border border-white/20 px-3 py-1 focus:outline-none focus:ring-2 focus:ring-white/30"
-                    aria-label="Select dashboard section"
-                    title="Dashboard Navigation"
-                  >
-                    <option value="overview" className="bg-gray-800">Overview</option>
-                    <option value="students" className="bg-gray-800">Students</option>
-                    <option value="leads" className="bg-gray-800">Leads</option>
-                    <option value="classes" className="bg-gray-800">Classes</option>
-                    <option value="payments" className="bg-gray-800">Payments</option>
-                    <option value="reports" className="bg-gray-800">Reports</option>
-                    <option value="settings" className="bg-gray-800">Settings</option>
-                  </select>
-                </div>
-                
-                {/* Mobile theme selector */}
-                <div className="sm:hidden">
-                  <ThemeSelector />
-                </div>
-              </div>
             </div>
 
-            {/* Mobile Search Bar - show below main header on small screens */}
-            <div className="lg:hidden pb-3 border-t border-white/10 mt-3 pt-3">
-              <SearchBar onSearch={handleSearch} />
+            <div className="flex items-center space-x-2 sm:space-x-4">
+              <QuickActions 
+                onAddStudent={handleAddStudent}
+                onScheduleClass={handleScheduleClass}
+                onRecordPayment={handleRecordPayment}
+              />
+              <ThemeSelector />
+              <UserProfile />
             </div>
+          </div>
 
-            {/* Mobile Quick Actions - show below search on small screens */}
-            <div className="xl:hidden pb-3">
-              <div className="flex justify-center">
-                <QuickActions 
-                  onAddStudent={handleAddStudent}
-                  onScheduleClass={handleScheduleClass}
-                  onRecordPayment={handleRecordPayment}
-                />
-              </div>
-            </div>
+          {/* Mobile Search Bar */}
+          <div className="mt-3 sm:hidden">
+            <SearchBar onSearch={handleSearch} />
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto bg-transparent">
           <div className="max-w-full mx-auto px-3 sm:px-4 lg:px-6 xl:px-8 py-4 sm:py-6 lg:py-8 h-full">
-            {/* Show Student Profile if selected */}
-            {selectedStudent ? (
-              <StudentProfile
-                student={selectedStudent}
-                onBack={handleBackToDashboard}
-                onEditStudent={handleEditStudent}
-                onTakePhoto={handleTakePhoto}
-              />
-            ) : (
-              <>
-                {activeTab === 'overview' && (
+            {/* TODO: StudentProfile component needs to be updated for new database Student type */}
+            {/* Main Dashboard Content */}
+            {activeTab === 'overview' && (
               <div className="space-y-4 sm:space-y-6 lg:space-y-8 h-full">
                 {/* Stats Grid */}
                 <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-6">
@@ -347,69 +397,89 @@ const Dashboard: React.FC = () => {
                     value={stats.totalStudents} 
                     icon="👥" 
                     color="bg-blue-500/30"
+                    onClick={() => setActiveTab('students')}
                   />
                   <StatCard 
                     title="Active Leads" 
                     value={activeLeadsCount} 
                     icon="🎯" 
-                    color="bg-orange-500/30"
+                    color="bg-green-500/30"
                     onClick={() => setActiveTab('leads')}
                   />
                   <StatCard 
                     title="Active Classes" 
                     value={stats.activeClasses} 
                     icon="🥋" 
-                    color="bg-green-500/30"
+                    color="bg-purple-500/30"
+                    onClick={() => setActiveTab('classes')}
                   />
                   <StatCard 
                     title="Monthly Revenue" 
                     value={`$${stats.monthlyRevenue.toLocaleString()}`} 
                     icon="💰" 
                     color="bg-yellow-500/30"
+                    onClick={() => setActiveTab('payments')}
                   />
                   <StatCard 
                     title="Upcoming Events" 
                     value={stats.upcomingEvents} 
                     icon="📅" 
-                    color="bg-purple-500/30"
+                    color="bg-red-500/30"
                   />
                 </div>
 
-                {/* Content Grid */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 lg:gap-8 flex-1 min-h-0">
-                  {/* Recent Students */}
+                {/* Main Content Grid */}
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 flex-1 min-h-0">
+                  {/* Recent Student Activity */}
                   <div className="bg-white/10 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/20 shadow-lg p-4 sm:p-6 flex flex-col min-h-0">
                     <h2 className="text-white text-lg sm:text-xl font-bold mb-4 sm:mb-6 flex-shrink-0">Recent Student Activity</h2>
                     <div className="space-y-3 sm:space-y-4 flex-1 overflow-y-auto">
-                      {filteredStudents.slice(0, 6).map((student) => (
-                        <div 
-                          key={student.id} 
-                          onClick={() => handleStudentClick(student)}
-                          className="flex items-center justify-between p-3 sm:p-4 bg-white/5 rounded-lg sm:rounded-xl border border-white/10 flex-shrink-0 cursor-pointer hover:bg-white/10 transition-all duration-200 hover:scale-[1.02] hover:shadow-lg"
-                        >
-                          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
-                            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-r from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-sm sm:text-base flex-shrink-0">
-                              {student.firstName.charAt(0)}
+                      {filteredStudents.slice(0, 6).map((student) => {
+                        const profile = student.profile
+                        const fullName = profile?.full_name || 'Unknown'
+                        const nameInitial = fullName.charAt(0).toUpperCase()
+                        return (
+                          <div 
+                            key={student.id} 
+                            onClick={() => handleStudentClick(student)}
+                            className="flex items-center justify-between p-3 sm:p-4 bg-white/5 rounded-lg sm:rounded-xl border border-white/10 flex-shrink-0 cursor-pointer hover:bg-white/10 transition-all duration-200 hover:scale-[1.02] hover:shadow-lg"
+                          >
+                            <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
+                              {profile?.avatar_url ? (
+                                <img
+                                  src={profile.avatar_url}
+                                  alt={fullName}
+                                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover flex-shrink-0 border-2 border-white/20"
+                                />
+                              ) : (
+                                <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-r from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-sm sm:text-base flex-shrink-0">
+                                  {nameInitial}
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-white font-medium text-sm sm:text-base truncate">{fullName}</p>
+                                <p className="text-white/60 text-xs sm:text-sm">{student.belt_rank}</p>
+                              </div>
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-white font-medium text-sm sm:text-base truncate">{student.firstName} {student.lastName}</p>
-                              <p className="text-white/60 text-xs sm:text-sm">{student.belt}</p>
+                            <div className="text-right flex-shrink-0 ml-2">
+                              <p className="text-white/80 text-xs sm:text-sm">#{student.student_id}</p>
+                              <span className={`inline-block px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-xs font-medium ${
+                                student.status === 'active' ? 'bg-green-500/20 text-green-300' :
+                                student.status === 'inactive' ? 'bg-gray-500/20 text-gray-300' :
+                                student.status === 'on_hold' ? 'bg-yellow-500/20 text-yellow-300' :
+                                'bg-blue-500/20 text-blue-300'
+                              }`}>
+                                {student.status}
+                              </span>
                             </div>
                           </div>
-                          <div className="text-right flex-shrink-0 ml-2">
-                            <p className="text-white/80 text-xs sm:text-sm">{student.lastClass}</p>
-                            <span className={`inline-block px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-xs font-medium ${
-                              student.status === 'active' ? 'bg-green-500/20 text-green-300' :
-                              student.status === 'pending' ? 'bg-yellow-500/20 text-yellow-300' :
-                              'bg-red-500/20 text-red-300'
-                            }`}>
-                              {student.status}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
-                    <button className="w-full mt-3 sm:mt-4 bg-white/10 hover:bg-white/20 text-white py-2 sm:py-3 text-sm sm:text-base rounded-lg sm:rounded-xl backdrop-blur-md border border-white/20 transition-all duration-300 hover:shadow-lg flex-shrink-0">
+                    <button 
+                      onClick={() => setActiveTab('students')}
+                      className="w-full mt-3 sm:mt-4 bg-white/10 hover:bg-white/20 text-white py-2 sm:py-3 text-sm sm:text-base rounded-lg sm:rounded-xl backdrop-blur-md border border-white/20 transition-all duration-300 hover:shadow-lg flex-shrink-0"
+                    >
                       View All Students
                     </button>
                   </div>
@@ -420,158 +490,190 @@ const Dashboard: React.FC = () => {
                     <div className="space-y-3 sm:space-y-4 flex-1 overflow-y-auto">
                       {upcomingClasses.map((class_) => (
                         <div key={class_.id} className="p-3 sm:p-4 bg-white/5 rounded-lg sm:rounded-xl border border-white/10 flex-shrink-0">
-                          <div className="flex justify-between items-start mb-2">
+                          <div className="flex items-center justify-between mb-2">
                             <h3 className="text-white font-semibold text-sm sm:text-base">{class_.name}</h3>
-                            <span className="text-white/80 text-xs sm:text-sm font-medium flex-shrink-0 ml-2">{class_.time}</span>
+                            <span className="text-white/60 text-xs sm:text-sm">{class_.time}</span>
                           </div>
-                          <div className="flex justify-between items-center">
-                            <p className="text-white/60 text-xs sm:text-sm truncate">{class_.instructor}</p>
-                            <div className="flex items-center space-x-1 sm:space-x-2 flex-shrink-0">
-                              <span className="text-white/80 text-xs sm:text-sm">{class_.students} students</span>
-                              <div className="w-2 h-2 bg-green-400 rounded-full"></div>
-                            </div>
+                          <div className="flex items-center justify-between text-xs sm:text-sm">
+                            <span className="text-white/80">
+                              {class_.students} students • {class_.instructor}
+                            </span>
+                            <button className="bg-green-500/20 hover:bg-green-500/30 text-green-300 px-2 py-1 rounded text-xs transition-colors">
+                              Check In
+                            </button>
                           </div>
                         </div>
                       ))}
                     </div>
-                    <button className="w-full mt-3 sm:mt-4 bg-white/10 hover:bg-white/20 text-white py-2 sm:py-3 text-sm sm:text-base rounded-lg sm:rounded-xl backdrop-blur-md border border-white/20 transition-all duration-300 hover:shadow-lg flex-shrink-0">
-                      Manage Schedule
+                    <button 
+                      onClick={() => setActiveTab('classes')}
+                      className="w-full mt-3 sm:mt-4 bg-white/10 hover:bg-white/20 text-white py-2 sm:py-3 text-sm sm:text-base rounded-lg sm:rounded-xl backdrop-blur-md border border-white/20 transition-all duration-300 hover:shadow-lg flex-shrink-0"
+                    >
+                      View All Classes
                     </button>
+                  </div>
+
+                  {/* Quick Actions & Notifications */}
+                  <div className="bg-white/10 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/20 shadow-lg p-4 sm:p-6 flex flex-col">
+                    <h2 className="text-white text-lg sm:text-xl font-bold mb-4 sm:mb-6">Quick Actions</h2>
+                    <div className="space-y-3 mb-6">
+                      <button 
+                        onClick={handleAddStudent}
+                        className="w-full bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 py-3 rounded-lg transition-all duration-200 text-sm sm:text-base"
+                      >
+                        + Add New Student
+                      </button>
+                      <button 
+                        onClick={handleScheduleClass}
+                        className="w-full bg-green-500/20 hover:bg-green-500/30 text-green-300 py-3 rounded-lg transition-all duration-200 text-sm sm:text-base"
+                      >
+                        📅 Schedule Class
+                      </button>
+                      <button 
+                        onClick={handleRecordPayment}
+                        className="w-full bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 py-3 rounded-lg transition-all duration-200 text-sm sm:text-base"
+                      >
+                        💰 Record Payment
+                      </button>
+                    </div>
+                    
+                    <div className="flex-1">
+                      <h3 className="text-white font-semibold mb-3 text-sm sm:text-base">Notifications</h3>
+                      <div className="space-y-2">
+                        <div className="bg-yellow-500/20 border border-yellow-500/30 rounded-lg p-3 text-xs sm:text-sm">
+                          <span className="text-yellow-300 font-medium">⚠️ Payment Due:</span>
+                          <span className="text-white ml-2">3 students have overdue payments</span>
+                        </div>
+                        <div className="bg-blue-500/20 border border-blue-500/30 rounded-lg p-3 text-xs sm:text-sm">
+                          <span className="text-blue-300 font-medium">📋 Belt Test:</span>
+                          <span className="text-white ml-2">5 students eligible for promotion</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Students section */}
             {activeTab === 'students' && (
-              <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-white text-2xl font-bold">Students Management</h2>
+              <div className="space-y-6 h-full">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <h1 className="text-2xl sm:text-3xl font-bold text-white">Students</h1>
                   <button 
-                    onClick={() => console.log('Add new student')}
-                    className="bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 px-4 py-2 rounded-lg transition-all duration-200 hover:shadow-lg border border-blue-500/30"
+                    onClick={handleAddStudent}
+                    className="bg-blue-500/30 hover:bg-blue-500/50 text-blue-200 px-4 sm:px-6 py-2 sm:py-3 rounded-lg sm:rounded-xl backdrop-blur-md border border-blue-500/30 transition-all duration-300 hover:shadow-lg text-sm sm:text-base"
                   >
-                    Add New Student
+                    + Add Student
                   </button>
                 </div>
 
                 {/* Search Results */}
                 <div className="bg-white/10 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg p-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filteredStudents.map((student) => (
-                      <div 
-                        key={student.id}
-                        onClick={() => handleStudentClick(student)}
-                        className="bg-white/5 backdrop-blur-md rounded-xl border border-white/10 p-4 cursor-pointer hover:bg-white/10 transition-all duration-200 hover:scale-[1.02] hover:shadow-lg"
-                      >
-                        <div className="flex items-center space-x-3 mb-3">
-                          <div className="w-12 h-12 bg-gradient-to-r from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
-                            {student.firstName.charAt(0)}
+                    {filteredStudents.map((student) => {
+                      const profile = student.profile
+                      const fullName = profile?.full_name || 'Unknown'
+                      const nameInitial = fullName.charAt(0).toUpperCase()
+                      return (
+                        <div 
+                          key={student.id}
+                          onClick={() => handleStudentClick(student)}
+                          className="bg-white/5 backdrop-blur-md rounded-xl border border-white/10 p-4 cursor-pointer hover:bg-white/10 transition-all duration-200 hover:scale-[1.02] hover:shadow-lg"
+                        >
+                          <div className="flex items-center space-x-3 mb-3">
+                            {profile?.avatar_url ? (
+                              <img
+                                src={profile.avatar_url}
+                                alt={fullName}
+                                className="w-12 h-12 rounded-full object-cover flex-shrink-0 border-2 border-white/20"
+                              />
+                            ) : (
+                              <div className="w-12 h-12 bg-gradient-to-r from-blue-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
+                                {nameInitial}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <h3 className="text-white font-semibold truncate">{fullName}</h3>
+                              <p className="text-white/60 text-sm">{student.belt_rank}</p>
+                            </div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <h3 className="text-white font-semibold truncate">{student.firstName} {student.lastName}</h3>
-                            <p className="text-white/60 text-sm">{student.belt}</p>
+                          
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <span className="text-white/60">Status:</span>
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                student.status === 'active' ? 'bg-green-500/20 text-green-300' :
+                                student.status === 'inactive' ? 'bg-gray-500/20 text-gray-300' :
+                                student.status === 'on_hold' ? 'bg-yellow-500/20 text-yellow-300' :
+                                'bg-blue-500/20 text-blue-300'
+                              }`}>
+                                {student.status}
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-white/60">Student ID:</span>
+                              <span className="text-white">#{student.student_id}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-white/60">Enrolled:</span>
+                              <span className="text-white">{new Date(student.enrollment_date).toLocaleDateString()}</span>
+                            </div>
                           </div>
                         </div>
-                        
-                        <div className="space-y-2 text-sm">
-                          <div className="flex justify-between">
-                            <span className="text-white/60">Status:</span>
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                              student.status === 'active' ? 'bg-green-500/20 text-green-300' :
-                              student.status === 'pending' ? 'bg-yellow-500/20 text-yellow-300' :
-                              'bg-red-500/20 text-red-300'
-                            }`}>
-                              {student.status}
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-white/60">Location:</span>
-                            <span className="text-white">{student.primaryLocation}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-white/60">Last Class:</span>
-                            <span className="text-white">{student.lastClass}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
 
                   {filteredStudents.length === 0 && (
-                    <div className="text-center py-8">
-                      <div className="text-4xl mb-4">🔍</div>
-                      <h3 className="text-white text-xl font-semibold mb-2">No Students Found</h3>
-                      <p className="text-white/70">Try adjusting your search terms</p>
+                    <div className="text-center py-12">
+                      <div className="text-6xl mb-4">👥</div>
+                      <h3 className="text-xl font-semibold text-white mb-2">No Students Found</h3>
+                      <p className="text-white/60 mb-6">
+                        {searchQuery ? 'No students match your search criteria.' : 'Get started by adding your first student.'}
+                      </p>
+                      <button 
+                        onClick={handleAddStudent}
+                        className="bg-blue-500/30 hover:bg-blue-500/50 text-blue-200 px-6 py-3 rounded-xl transition-all duration-300"
+                      >
+                        + Add First Student
+                      </button>
                     </div>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Settings section - Dojo Admin */}
-            {activeTab === 'settings' && (
-              <DojoAdmin />
-            )}
-
-            {/* Leads section */}
             {activeTab === 'leads' && (
               selectedLead ? (
-                <LeadProfile 
+                <LeadDetailsEnhanced 
                   lead={selectedLead}
                   onBack={() => setSelectedLead(null)}
                   onEdit={(updatedLead) => {
-                    // TODO: Update lead in data store
                     console.log('Lead updated:', updatedLead)
-                    setSelectedLead(updatedLead)
+                    setSelectedLead(null)
+                  }}
+                  onConvert={(lead) => {
+                    console.log('Converting lead to student:', lead)
+                    // TODO: Implement conversion logic
+                  }}
+                  onScheduleTrial={(lead) => {
+                    console.log('Scheduling trial for lead:', lead)
+                    // TODO: Implement trial scheduling
                   }}
                 />
               ) : (
-                <LeadManagement 
-                  onSelectLead={setSelectedLead}
-                />
+                <LeadManagement onSelectLead={setSelectedLead} />
               )
             )}
+            {activeTab === 'classes' && <ClassManagement onSelectClass={setSelectedClass} />}
+            {activeTab === 'campaigns' && <CampaignManagement />}
+            {activeTab === 'settings' && <DojoAdmin />}
 
-            {/* Classes section */}
-            {activeTab === 'classes' && (
-              selectedClass ? (
-                <ClassCheckIn 
-                  classSession={selectedClass}
-                  onBack={() => setSelectedClass(null)}
-                />
-              ) : (
-                <ClassManagement 
-                  onSelectClass={setSelectedClass}
-                />
-              )
-            )}
-
-            {/* Placeholder content for other tabs */}
-            {activeTab !== 'overview' && activeTab !== 'settings' && activeTab !== 'students' && activeTab !== 'leads' && activeTab !== 'classes' && (
-              <div className="bg-white/10 backdrop-blur-xl rounded-xl sm:rounded-2xl border border-white/20 shadow-lg p-6 sm:p-8 text-center h-full flex flex-col justify-center">
-                <div className="text-4xl sm:text-6xl mb-4">
-                  {activeTab === 'students' && '👥'}
-                  {activeTab === 'classes' && '🥋'}
-                  {activeTab === 'payments' && '💳'}
-                  {activeTab === 'reports' && '📈'}
-                  {activeTab === 'leads' && '🎯'}
-                </div>
-                <h2 className="text-white text-xl sm:text-2xl font-bold mb-4">
-                  {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Section
-                </h2>
-                <p className="text-white/70 text-base sm:text-lg mb-6">
-                  This section is coming soon! We'll build out the {activeTab} management features next.
-                </p>
-                <button 
-                  onClick={() => setActiveTab('overview')}
-                  className="bg-white/20 hover:bg-white/30 text-white px-4 sm:px-6 py-2 sm:py-3 text-sm sm:text-base rounded-lg sm:rounded-xl backdrop-blur-md border border-white/30 transition-all duration-300 hover:shadow-lg mx-auto"
-                >
-                  Back to Overview
-                </button>
-              </div>
-            )}
-            </>
+            {selectedClass && (
+              <ClassCheckIn 
+                classSession={selectedClass}
+                onBack={() => setSelectedClass(null)}
+              />
             )}
           </div>
         </main>
@@ -584,6 +686,13 @@ const Dashboard: React.FC = () => {
             organizationId="default-org-id"
           />
         )}
+
+        {/* Record Payment Modal */}
+        <RecordPaymentModal
+          isOpen={showPaymentModal}
+          onClose={() => setShowPaymentModal(false)}
+          onPaymentRecorded={handlePaymentRecorded}
+        />
       </div>
     </div>
   )

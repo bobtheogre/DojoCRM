@@ -15,6 +15,20 @@
       "when": 1754259510082,
       "tag": "0001_greedy_thunderball",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1754533123950,
+      "tag": "0002_slimy_vapor",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1757286804317,
+      "tag": "0003_sloppy_cobalt_man",
+      "breakpoints": true
     }
   ]
 }

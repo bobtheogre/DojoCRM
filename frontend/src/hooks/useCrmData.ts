@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { DashboardService, LeadsService, StudentsService, ClassesService, DojosService } from '../lib/services';
-import type { Lead, Student, Class, Dojo } from '../lib/schema';
+import { LeadsService, StudentsService, ClassesService, DojosService, DashboardService } from '../lib/api';
+import type { Lead, Student, Dojo, Class } from '../lib/api';
 
 interface DashboardStats {
   totalStudents: number;

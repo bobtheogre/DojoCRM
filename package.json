@@ -22,8 +22,9 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "concurrently": "^8.2.2",
+    "shadcn": "^3.2.1",
     "tsx": "^4.20.3",
-    "typescript": "^5.0.0",
-    "concurrently": "^8.2.2"
+    "typescript": "^5.0.0"
   }
 }

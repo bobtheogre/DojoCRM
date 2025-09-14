@@ -1,128 +1,170 @@
-// src/contexts/AuthContext.tsx
-import React, { createContext, useContext, useEffect, useState } from 'react'
-import { BackendAPIClient, type User } from '../lib/backendAPI'
-
-interface AuthResponse {
-  success: boolean
-  message?: string
-  user?: User
-  token?: string
-}
-
-interface AuthContextType {
-  user: User | null
-  loading: boolean
-  signUp: (email: string, password: string, firstName: string, lastName: string, schoolName?: string) => Promise<AuthResponse>
-  signIn: (email: string, password: string) => Promise<AuthResponse>
-  signOut: () => Promise<void>
-  resetPassword: (email: string) => Promise<AuthResponse>
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined)
-
-export const useAuth = () => {
-  const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
-}
+import React, { useEffect, useState } from 'react'
+import type { User, Session, AuthError } from '@supabase/supabase-js'
+import { supabase } from '../supabase'
+import { testSupabaseConnection, testSupabaseDatabase } from '../utils/testSupabase'
+import type { AuthContextType, AuthUser } from './AuthContextTypes'
+import { AuthContext } from './AuthContextTypes'
 
 interface AuthProviderProps {
   children: React.ReactNode
 }
 
+const mapSupabaseUserToAuthUser = (user: User | null): AuthUser | null => {
+  if (!user) return null
+  
+  return {
+    id: user.id,
+    email: user.email || '',
+    firstName: user.user_metadata?.first_name,
+    lastName: user.user_metadata?.last_name,
+    role: user.user_metadata?.role || 'student',
+    emailVerified: !!user.email_confirmed_at,
+  }
+}
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check if user is already logged in
-    const checkAuth = async () => {
-      try {
-        const token = localStorage.getItem('authToken')
-        if (token) {
-          const apiClient = new BackendAPIClient()
-          const profile = await apiClient.getCurrentUser()
-          setUser(profile)
-        }
-      } catch (error) {
-        console.error('Auth check failed:', error)
-        localStorage.removeItem('authToken')
-      } finally {
+    // Run Supabase diagnostics
+    testSupabaseConnection()
+    testSupabaseDatabase()
+
+    // Get initial session
+    const getInitialSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      setSession(session)
+      setUser(mapSupabaseUserToAuthUser(session?.user || null))
+      setLoading(false)
+    }
+
+    getInitialSession()
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (_event, session) => {
+        setSession(session)
+        setUser(mapSupabaseUserToAuthUser(session?.user || null))
         setLoading(false)
       }
-    }
+    )
 
-    checkAuth()
+    return () => subscription.unsubscribe()
   }, [])
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, schoolName?: string): Promise<AuthResponse> => {
+  const signIn = async (email: string, password: string) => {
     try {
-      setLoading(true)
-      const apiClient = new BackendAPIClient()
-      const result = await apiClient.register({
+      const { error } = await supabase.auth.signInWithPassword({
         email,
         password,
-        name: `${firstName} ${lastName}`,
-        organizationName: schoolName || 'Default Organization'
       })
       
-      setUser(result.user)
+      if (error) {
+        return { error }
+      }
       
-      return { success: true, user: result.user, token: result.token }
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Registration failed'
-      return { success: false, message: errorMessage }
-    } finally {
-      setLoading(false)
+      return { error: undefined }
+    } catch (error) {
+      return { error: error as AuthError }
     }
   }
 
-  const signIn = async (email: string, password: string): Promise<AuthResponse> => {
+  const signInWithGoogle = async () => {
     try {
-      setLoading(true)
-      const apiClient = new BackendAPIClient()
-      const result = await apiClient.login(email, password)
+      console.log('🔧 Attempting Google OAuth sign-in...')
       
-      setUser(result.user)
+      // For Google OAuth, we don't use skipBrowserRedirect - we want the redirect to happen
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/dashboard`,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          },
+        }
+      })
       
-      return { success: true, user: result.user, token: result.token }
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Login failed'
-      return { success: false, message: errorMessage }
-    } finally {
-      setLoading(false)
+      if (error) {
+        console.error('❌ Google OAuth error:', error)
+        if (error.message.includes('Provider google is not enabled') || error.message.includes('provider_not_found')) {
+          console.error('Google provider is not enabled in Supabase dashboard')
+        }
+        if (error.message.includes('Invalid redirect URI') || error.message.includes('redirect_uri')) {
+          console.error('Invalid redirect URI configuration')
+        }
+        return { error }
+      }
+      
+      console.log('✅ Google OAuth redirect initiated successfully')
+      // The redirect will happen automatically, so we don't return here
+      return { error: undefined }
+    } catch (error) {
+      console.error('❌ Google OAuth exception:', error)
+      return { error: error as AuthError }
     }
   }
 
-  const signOut = async (): Promise<void> => {
+  const signUp = async (email: string, password: string, metadata?: Record<string, unknown>) => {
     try {
-      setLoading(true)
-      localStorage.removeItem('authToken')
-      setUser(null)
-    } finally {
-      setLoading(false)
+      console.log('🔧 Attempting user registration...')
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: metadata || {}
+        }
+      })
+      
+      if (error) {
+        console.error('❌ Registration error:', error)
+        return { error }
+      }
+      
+      console.log('✅ Registration initiated successfully')
+      console.log('📧 Confirmation email sent to:', email)
+      return { error: undefined }
+    } catch (error) {
+      console.error('❌ Registration exception:', error)
+      return { error: error as AuthError }
     }
   }
 
-  const resetPassword = async (_email: string): Promise<AuthResponse> => {
+  const signOut = async () => {
+    await supabase.auth.signOut()
+  }
+
+  const updateProfile = async (updates: Partial<AuthUser>) => {
     try {
-      // TODO: Implement password reset in backend
-      return { success: false, message: 'Password reset not implemented yet' }
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Password reset failed'
-      return { success: false, message: errorMessage }
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          first_name: updates.firstName,
+          last_name: updates.lastName,
+          role: updates.role,
+        }
+      })
+      
+      if (error) {
+        return { error }
+      }
+      
+      return { error: undefined }
+    } catch (error) {
+      return { error: error as AuthError }
     }
   }
 
   const value: AuthContextType = {
     user,
+    session,
     loading,
-    signUp,
     signIn,
+    signInWithGoogle,
+    signUp,
     signOut,
-    resetPassword,
+    updateProfile,
   }
 
   return (

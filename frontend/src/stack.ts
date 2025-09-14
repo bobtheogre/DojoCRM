@@ -1,9 +1,11 @@
-import { StackClientApp } from '@stackframe/react'
-import { useNavigate } from 'react-router-dom'
+// src/supabase.ts
+import { createClient } from '@supabase/supabase-js'
 
-export const stackClientApp = new StackClientApp({
-  projectId: import.meta.env.VITE_STACK_PROJECT_ID,
-  publishableClientKey: import.meta.env.VITE_STACK_PUBLISHABLE_CLIENT_KEY,
-  tokenStore: 'cookie',
-  redirectMethod: { useNavigate },
-})
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error('Missing Supabase environment variables')
+}
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey)

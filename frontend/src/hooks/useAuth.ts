@@ -1,13 +1,11 @@
 // src/hooks/useAuth.ts
-import { useUser } from '@stackframe/react'
+import { useContext } from 'react'
+import { AuthContext } from '../contexts/AuthContextTypes'
 
 export const useAuth = () => {
-  const user = useUser()
-  
-  return {
-    user,
-    loading: user === undefined, // undefined means loading, null means no user
-    signOut: () => user?.signOut(),
-    // Add other auth methods as needed
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider')
   }
+  return context
 }
